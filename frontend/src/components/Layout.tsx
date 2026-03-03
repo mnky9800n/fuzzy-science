@@ -53,7 +53,7 @@ export default function Layout({ backendStatus }: LayoutProps) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
+    <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", paddingBottom: 72 }}>
       <header
         style={{
           padding: "16px 24px",
@@ -190,23 +190,37 @@ export default function Layout({ backendStatus }: LayoutProps) {
         </main>
       </div>
 
-      {/* Lenny the raccoon */}
-      <img
-        src="/lenny.png"
-        alt="Lenny the raccoon"
+      {/* Lenny the raccoon + footer */}
+      <div
         style={{
           position: "fixed",
-          bottom: 16,
-          left: 128,
-          width: 64,
-          height: 64,
-          borderRadius: "50%",
-          opacity: 0.9,
-          pointerEvents: "none",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          display: "flex",
+          alignItems: "flex-end",
+          justifyContent: "center",
+          gap: 12,
+          padding: "12px 24px",
+          backgroundColor: "var(--surface)",
+          borderTop: "1px solid var(--border)",
           zIndex: 9999,
-          filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))",
         }}
-      />
+      >
+        <img
+          src="/lenny.png"
+          alt="Lenny the raccoon"
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: 8,
+            objectFit: "cover",
+          }}
+        />
+        <span style={{ fontSize: "0.6875rem", color: "var(--text-muted)", paddingBottom: 4 }}>
+          &copy; 2026, rainy-city-labs
+        </span>
+      </div>
     </div>
   );
 }
