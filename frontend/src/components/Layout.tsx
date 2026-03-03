@@ -169,8 +169,8 @@ export default function Layout({ backendStatus }: LayoutProps) {
               src="/lenny.png"
               alt="Lenny the raccoon"
               style={{
-                width: 96,
-                height: 96,
+                width: 192,
+                height: 192,
                 borderRadius: 10,
                 objectFit: "cover",
               }}
