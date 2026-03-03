@@ -53,7 +53,7 @@ export default function Layout({ backendStatus }: LayoutProps) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh", paddingBottom: 72 }}>
+    <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
       <header
         style={{
           padding: "16px 24px",
@@ -153,6 +153,32 @@ export default function Layout({ backendStatus }: LayoutProps) {
               </>
             )}
           </div>
+
+          {/* Lenny the raccoon */}
+          <div
+            style={{
+              marginTop: "auto",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 4,
+              padding: 12,
+            }}
+          >
+            <img
+              src="/lenny.png"
+              alt="Lenny the raccoon"
+              style={{
+                width: 96,
+                height: 96,
+                borderRadius: 10,
+                objectFit: "cover",
+              }}
+            />
+            <span style={{ fontSize: "0.625rem", color: "var(--text-muted)" }}>
+              &copy; 2026, rainy-city-labs
+            </span>
+          </div>
         </aside>
 
         <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
@@ -190,37 +216,6 @@ export default function Layout({ backendStatus }: LayoutProps) {
         </main>
       </div>
 
-      {/* Lenny the raccoon + footer */}
-      <div
-        style={{
-          position: "fixed",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          display: "flex",
-          alignItems: "flex-end",
-          justifyContent: "center",
-          gap: 12,
-          padding: "12px 24px",
-          backgroundColor: "var(--surface)",
-          borderTop: "1px solid var(--border)",
-          zIndex: 9999,
-        }}
-      >
-        <img
-          src="/lenny.png"
-          alt="Lenny the raccoon"
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 8,
-            objectFit: "cover",
-          }}
-        />
-        <span style={{ fontSize: "0.6875rem", color: "var(--text-muted)", paddingBottom: 4 }}>
-          &copy; 2026, rainy-city-labs
-        </span>
-      </div>
     </div>
   );
 }
