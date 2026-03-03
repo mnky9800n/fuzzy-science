@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useArtifacts } from "../hooks/useArtifacts";
 import { deleteArtifact } from "../api/artifacts";
 import { triggerEmbed, triggerCluster } from "../api/processing";
+import { getTimeline } from "../api/clusters";
+import type { TimelineCluster } from "../types";
 import DropZone from "./DropZone";
 import ArtifactCard from "./ArtifactCard";
 import ProcessingStatus from "./ProcessingStatus";
+import Timeline from "./Timeline";
+import ClusterPanel from "./ClusterPanel";
+import ArtifactViewer from "./ArtifactViewer";
 
 interface LayoutProps {
   backendStatus: "loading" | "connected" | "error";
@@ -13,6 +18,17 @@ interface LayoutProps {
 export default function Layout({ backendStatus }: LayoutProps) {
   const { artifacts, loading, refresh } = useArtifacts();
   const [processing, setProcessing] = useState(false);
+  const [timelineClusters, setTimelineClusters] = useState<TimelineCluster[]>([]);
+  const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
+  const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
+
+  const refreshTimeline = useCallback(() => {
+    getTimeline().then(setTimelineClusters).catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    refreshTimeline();
+  }, [refreshTimeline]);
 
   const handleDelete = async (id: string) => {
     await deleteArtifact(id);
@@ -28,6 +44,11 @@ export default function Layout({ backendStatus }: LayoutProps) {
       console.error("Processing failed:", err);
     } finally {
       setProcessing(false);
+      // Refresh after a delay to let tasks complete
+      setTimeout(() => {
+        refresh();
+        refreshTimeline();
+      }, 2000);
     }
   };
 
@@ -43,23 +64,44 @@ export default function Layout({ backendStatus }: LayoutProps) {
         }}
       >
         <h1 style={{ fontSize: "1.25rem", fontWeight: 600 }}>Semantic Science</h1>
-        <span
-          style={{
-            fontSize: "0.75rem",
-            color:
-              backendStatus === "connected"
-                ? "var(--success)"
-                : backendStatus === "error"
-                  ? "var(--error)"
-                  : "var(--text-muted)",
-          }}
-        >
-          {backendStatus === "connected"
-            ? "Connected to backend"
-            : backendStatus === "error"
-              ? "Backend unavailable"
-              : "Connecting..."}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          {timelineClusters.length > 0 && (
+            <button
+              onClick={() => {
+                refresh();
+                refreshTimeline();
+              }}
+              style={{
+                background: "none",
+                border: "1px solid var(--border)",
+                color: "var(--text-muted)",
+                padding: "4px 12px",
+                borderRadius: 6,
+                cursor: "pointer",
+                fontSize: "0.75rem",
+              }}
+            >
+              Refresh
+            </button>
+          )}
+          <span
+            style={{
+              fontSize: "0.75rem",
+              color:
+                backendStatus === "connected"
+                  ? "var(--success)"
+                  : backendStatus === "error"
+                    ? "var(--error)"
+                    : "var(--text-muted)",
+            }}
+          >
+            {backendStatus === "connected"
+              ? "Connected to backend"
+              : backendStatus === "error"
+                ? "Backend unavailable"
+                : "Connecting..."}
+          </span>
+        </div>
       </header>
       <div style={{ display: "flex", flex: 1 }}>
         <aside
@@ -112,12 +154,39 @@ export default function Layout({ backendStatus }: LayoutProps) {
             )}
           </div>
         </aside>
-        <main style={{ flex: 1, padding: 24 }}>
-          <p style={{ color: "var(--text-muted)" }}>
-            {artifacts.length === 0
-              ? "Drop files in the sidebar to get started. After processing, the timeline will appear here."
-              : "Click \"Process\" to embed and cluster your artifacts. The timeline will appear here."}
-          </p>
+
+        <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+          {/* Timeline */}
+          <div style={{ borderBottom: "1px solid var(--border)", padding: "16px 24px" }}>
+            <Timeline
+              clusters={timelineClusters}
+              onClusterClick={setSelectedClusterId}
+              selectedClusterId={selectedClusterId}
+            />
+          </div>
+
+          {/* Content area */}
+          <div style={{ flex: 1, overflow: "auto" }}>
+            {selectedArtifactId ? (
+              <ArtifactViewer
+                artifactId={selectedArtifactId}
+                onClose={() => setSelectedArtifactId(null)}
+              />
+            ) : selectedClusterId ? (
+              <ClusterPanel
+                clusterId={selectedClusterId}
+                onArtifactClick={setSelectedArtifactId}
+              />
+            ) : (
+              <div style={{ padding: 24, color: "var(--text-muted)", textAlign: "center", marginTop: 40 }}>
+                {timelineClusters.length > 0
+                  ? "Click a cluster on the timeline to explore"
+                  : artifacts.length === 0
+                    ? "Drop files in the sidebar to get started"
+                    : "Click Process to embed and cluster your artifacts"}
+              </div>
+            )}
+          </div>
         </main>
       </div>
     </div>

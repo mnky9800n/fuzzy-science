@@ -42,3 +42,33 @@ export interface ProcessingEvent {
   progress?: number;
   total?: number;
 }
+
+export interface TimelineCluster {
+  id: string;
+  label: string | null;
+  takeaway: string | null;
+  time_start: string | null;
+  time_end: string | null;
+  artifact_count: number;
+}
+
+export interface ClusterDetail {
+  id: string;
+  label: string | null;
+  takeaway: string | null;
+  time_start: string | null;
+  time_end: string | null;
+  created_at: string | null;
+  artifacts: ClusterArtifact[];
+}
+
+export interface ClusterArtifact {
+  id: string;
+  filename: string;
+  artifact_type: string;
+  file_type: string;
+  file_size_bytes: number | null;
+  file_modified_at: string | null;
+  similarity_score: number | null;
+  rank: number | null;
+}
