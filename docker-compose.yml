@@ -46,9 +46,11 @@ services:
       EMBED_SERVICE_URL: http://nomic-embed:8001
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       STORAGE_PATH: /app/storage
+      LOCAL_MOUNT_PATH: /host
     volumes:
       - ./backend:/app
       - ./storage:/app/storage
+      - ${HOME}:/host:ro
     depends_on:
       db:
         condition: service_healthy
@@ -64,9 +66,11 @@ services:
       EMBED_SERVICE_URL: http://nomic-embed:8001
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       STORAGE_PATH: /app/storage
+      LOCAL_MOUNT_PATH: /host
     volumes:
       - ./backend:/app
       - ./storage:/app/storage
+      - ${HOME}:/host:ro
     depends_on:
       db:
         condition: service_healthy

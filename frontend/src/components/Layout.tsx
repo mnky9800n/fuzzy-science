@@ -103,16 +103,18 @@ export default function Layout({ backendStatus }: LayoutProps) {
           </span>
         </div>
       </header>
-      <div style={{ display: "flex", flex: 1 }}>
+      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
         <aside
           style={{
             width: 320,
+            minWidth: 320,
             borderRight: "1px solid var(--border)",
             padding: 16,
             display: "flex",
             flexDirection: "column",
             gap: 16,
-            overflowY: "auto",
+            height: "100%",
+            overflow: "hidden",
           }}
         >
           <DropZone onUploadComplete={refresh} />

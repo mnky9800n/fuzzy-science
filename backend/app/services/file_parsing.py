@@ -17,16 +17,30 @@ class ParsedArtifact:
 
 
 SUPPORTED_IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff"}
-SUPPORTED_TEXT_TYPES = {".txt", ".md", ".markdown", ".rst", ".csv", ".json", ".yaml", ".yml", ".toml"}
+SUPPORTED_TEXT_TYPES = {".txt", ".md", ".markdown", ".rst", ".csv", ".json", ".yaml", ".yml", ".toml",
+                        ".py", ".js", ".ts", ".tsx", ".jsx", ".html", ".css", ".sh", ".bash",
+                        ".r", ".rmd", ".sql", ".xml", ".ini", ".cfg", ".conf", ".log",
+                        ".tex", ".bib", ".ipynb"}
+# Files that are text despite having no extension or starting with a dot
+TEXT_FILENAMES = {"README", "LICENSE", "Makefile", "Dockerfile", "Vagrantfile",
+                  ".gitignore", ".gitattributes", ".env", ".env.example",
+                  ".dockerignore", ".editorconfig", ".flake8", ".pylintrc"}
 
 
 def detect_artifact_type(filename: str) -> str:
     ext = Path(filename).suffix.lower()
+    basename = Path(filename).name
+
     if ext == ".pdf":
         return "pdf"
     if ext in SUPPORTED_IMAGE_TYPES:
         return "image"
     if ext in SUPPORTED_TEXT_TYPES:
+        return "text"
+    if basename in TEXT_FILENAMES:
+        return "text"
+    # Extensionless files or unknown extensions — try reading as text
+    if not ext or ext not in SUPPORTED_IMAGE_TYPES:
         return "text"
     raise ValueError(f"Unsupported file type: {ext}")
 

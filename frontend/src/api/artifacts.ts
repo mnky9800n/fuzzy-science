@@ -26,6 +26,13 @@ export async function uploadArtifact(file: File): Promise<Artifact> {
   return res.json();
 }
 
+export function ingestPath(path: string): Promise<{ total_found: number; ingested: number; skipped: number }> {
+  return apiFetch("/artifacts/ingest-path", {
+    method: "POST",
+    body: JSON.stringify({ path }),
+  });
+}
+
 export async function deleteArtifact(id: string): Promise<void> {
   const res = await fetch(`/api/v1/artifacts/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error(`Delete error: ${res.status}`);

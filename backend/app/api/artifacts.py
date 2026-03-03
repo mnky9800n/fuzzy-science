@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.tables import artifacts
 from app.schemas.artifact import ArtifactResponse, ArtifactUploadResponse
-from app.services.ingestion import save_uploaded_file
+from app.services.ingestion import save_uploaded_file, ingest_local_path
 
 router = APIRouter()
 
@@ -53,6 +53,22 @@ async def upload_artifact(
         file_size_bytes=result["file_size_bytes"],
         ingested_at=result["ingested_at"],
     )
+
+
+from pydantic import BaseModel
+
+
+class IngestPathRequest(BaseModel):
+    path: str
+
+
+@router.post("/ingest-path")
+async def ingest_path(body: IngestPathRequest, db: Session = Depends(get_db)):
+    try:
+        result = ingest_local_path(db=db, local_path=body.path)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return result
 
 
 @router.get("", response_model=list[ArtifactResponse])

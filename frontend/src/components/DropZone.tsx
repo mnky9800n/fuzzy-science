@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from "react";
-import { uploadArtifact } from "../api/artifacts";
+import { uploadArtifact, ingestPath } from "../api/artifacts";
 
 interface DropZoneProps {
   onUploadComplete?: () => void;
@@ -81,6 +81,8 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
   const [uploading, setUploading] = useState(false);
   const [uploadCount, setUploadCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
+  const [localPath, setLocalPath] = useState("");
+  const [ingesting, setIngesting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -134,6 +136,21 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
     [uploadFiles]
   );
 
+  const handleIngestPath = useCallback(async () => {
+    if (!localPath.trim()) return;
+    setIngesting(true);
+    try {
+      const result = await ingestPath(localPath.trim());
+      console.log("Ingested:", result);
+      setLocalPath("");
+      onUploadComplete?.();
+    } catch (err) {
+      console.error("Path ingestion failed:", err);
+    } finally {
+      setIngesting(false);
+    }
+  }, [localPath, onUploadComplete]);
+
   const linkStyle: React.CSSProperties = {
     color: "var(--accent)",
     cursor: "pointer",
@@ -183,12 +200,46 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
           <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginBottom: 8 }}>
             Drop files or folders here
           </p>
-          <div style={{ display: "flex", justifyContent: "center", gap: 12 }}>
+          <div style={{ display: "flex", justifyContent: "center", gap: 12, marginBottom: 10 }}>
             <button onClick={() => fileInputRef.current?.click()} style={linkStyle}>
               browse files
             </button>
             <button onClick={() => folderInputRef.current?.click()} style={linkStyle}>
               browse folders
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 4 }}>
+            <input
+              type="text"
+              placeholder="~/path/to/folder"
+              value={localPath}
+              onChange={(e) => setLocalPath(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleIngestPath()}
+              style={{
+                flex: 1,
+                padding: "5px 8px",
+                borderRadius: 5,
+                border: "1px solid var(--border)",
+                backgroundColor: "var(--bg)",
+                color: "var(--text)",
+                fontSize: "0.6875rem",
+                outline: "none",
+              }}
+            />
+            <button
+              onClick={handleIngestPath}
+              disabled={ingesting || !localPath.trim()}
+              style={{
+                padding: "5px 8px",
+                borderRadius: 5,
+                border: "none",
+                backgroundColor: ingesting || !localPath.trim() ? "var(--border)" : "var(--accent)",
+                color: ingesting || !localPath.trim() ? "var(--text-muted)" : "white",
+                fontSize: "0.6875rem",
+                cursor: ingesting || !localPath.trim() ? "not-allowed" : "pointer",
+              }}
+            >
+              {ingesting ? "..." : "Go"}
             </button>
           </div>
         </div>
