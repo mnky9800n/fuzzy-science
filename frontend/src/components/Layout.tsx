@@ -5,8 +5,8 @@ import { triggerEmbed, triggerCluster } from "../api/processing";
 import { getTimeline } from "../api/clusters";
 import type { TimelineCluster } from "../types";
 import DropZone from "./DropZone";
-import ArtifactCard from "./ArtifactCard";
 import ProcessingStatus from "./ProcessingStatus";
+import ArtifactGrid from "./ArtifactGrid";
 import Timeline from "./Timeline";
 import ClusterPanel from "./ClusterPanel";
 import ArtifactViewer from "./ArtifactViewer";
@@ -137,22 +137,11 @@ export default function Layout({ backendStatus }: LayoutProps) {
 
           <ProcessingStatus />
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {loading ? (
-              <p style={{ color: "var(--text-muted)", fontSize: "0.8125rem" }}>Loading artifacts...</p>
-            ) : artifacts.length === 0 ? (
-              <p style={{ color: "var(--text-muted)", fontSize: "0.8125rem" }}>No artifacts yet</p>
-            ) : (
-              <>
-                <p style={{ color: "var(--text-muted)", fontSize: "0.75rem", fontWeight: 500 }}>
-                  {artifacts.length} artifact{artifacts.length !== 1 ? "s" : ""}
-                </p>
-                {artifacts.map((a) => (
-                  <ArtifactCard key={a.id} artifact={a} onDelete={handleDelete} />
-                ))}
-              </>
-            )}
-          </div>
+          {!loading && artifacts.length > 0 && (
+            <p style={{ color: "var(--text-muted)", fontSize: "0.75rem", fontWeight: 500 }}>
+              {artifacts.length} artifact{artifacts.length !== 1 ? "s" : ""} loaded
+            </p>
+          )}
 
           {/* Lenny the raccoon */}
           <div
@@ -203,13 +192,15 @@ export default function Layout({ backendStatus }: LayoutProps) {
                 clusterId={selectedClusterId}
                 onArtifactClick={setSelectedArtifactId}
               />
+            ) : artifacts.length > 0 ? (
+              <ArtifactGrid
+                artifacts={artifacts}
+                onArtifactClick={setSelectedArtifactId}
+                onDelete={handleDelete}
+              />
             ) : (
               <div style={{ padding: 24, color: "var(--text-muted)", textAlign: "center", marginTop: 40 }}>
-                {timelineClusters.length > 0
-                  ? "Click a cluster on the timeline to explore"
-                  : artifacts.length === 0
-                    ? "Drop files in the sidebar to get started"
-                    : "Click Process to embed and cluster your artifacts"}
+                Drop files in the sidebar to get started
               </div>
             )}
           </div>

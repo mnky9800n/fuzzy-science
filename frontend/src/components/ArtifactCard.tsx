@@ -2,7 +2,9 @@ import type { Artifact } from "../types";
 
 interface ArtifactCardProps {
   artifact: Artifact;
+  onClick?: (id: string) => void;
   onDelete?: (id: string) => void;
+  compact?: boolean;
 }
 
 const TYPE_COLORS: Record<string, string> = {
@@ -27,18 +29,23 @@ function formatDate(dateStr: string | null): string {
   });
 }
 
-export default function ArtifactCard({ artifact, onDelete }: ArtifactCardProps) {
+export default function ArtifactCard({ artifact, onClick, onDelete, compact }: ArtifactCardProps) {
   return (
     <div
+      onClick={onClick ? () => onClick(artifact.id) : undefined}
       style={{
-        padding: 12,
+        padding: compact ? 8 : 12,
         borderRadius: 8,
         backgroundColor: "var(--surface)",
         border: "1px solid var(--border)",
         display: "flex",
         flexDirection: "column",
         gap: 4,
+        cursor: onClick ? "pointer" : "default",
+        transition: "border-color 0.2s",
       }}
+      onMouseOver={onClick ? (e) => (e.currentTarget.style.borderColor = "var(--accent)") : undefined}
+      onMouseOut={onClick ? (e) => (e.currentTarget.style.borderColor = "var(--border)") : undefined}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <span
@@ -53,7 +60,7 @@ export default function ArtifactCard({ artifact, onDelete }: ArtifactCardProps) 
         </span>
         {onDelete && (
           <button
-            onClick={() => onDelete(artifact.id)}
+            onClick={(e) => { e.stopPropagation(); onDelete(artifact.id); }}
             style={{
               background: "none",
               border: "none",
