@@ -196,14 +196,15 @@ export default function Layout({ backendStatus }: LayoutProps) {
         alt="Lenny the raccoon"
         style={{
           position: "fixed",
-          bottom: 12,
-          left: 12,
+          bottom: 16,
+          left: 128,
           width: 64,
           height: 64,
           borderRadius: "50%",
-          opacity: 0.85,
+          opacity: 0.9,
           pointerEvents: "none",
-          zIndex: 50,
+          zIndex: 9999,
+          filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))",
         }}
       />
     </div>
