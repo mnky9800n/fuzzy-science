@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useArtifacts } from "../hooks/useArtifacts";
 import { deleteArtifact } from "../api/artifacts";
-import { triggerEmbed, triggerCluster } from "../api/processing";
+import { triggerEmbed, triggerCluster, waitForTask } from "../api/processing";
 import { getTimeline } from "../api/clusters";
 import type { TimelineCluster } from "../types";
 import DropZone from "./DropZone";
@@ -38,17 +38,21 @@ export default function Layout({ backendStatus }: LayoutProps) {
   const handleProcess = async () => {
     setProcessing(true);
     try {
-      await triggerEmbed();
-      await triggerCluster();
+      // Start embedding and wait for it to finish
+      const embedResult = await triggerEmbed();
+      await waitForTask(embedResult.task_id);
+
+      // Now start clustering (embeddings are ready)
+      const clusterResult = await triggerCluster();
+      await waitForTask(clusterResult.task_id);
+
+      // Refresh data
+      refresh();
+      refreshTimeline();
     } catch (err) {
       console.error("Processing failed:", err);
     } finally {
       setProcessing(false);
-      // Refresh after a delay to let tasks complete
-      setTimeout(() => {
-        refresh();
-        refreshTimeline();
-      }, 2000);
     }
   };
 
