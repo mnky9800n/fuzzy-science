@@ -189,6 +189,23 @@ export default function Layout({ backendStatus }: LayoutProps) {
           </div>
         </main>
       </div>
+
+      {/* Lenny the raccoon */}
+      <img
+        src="/lenny.png"
+        alt="Lenny the raccoon"
+        style={{
+          position: "fixed",
+          bottom: 12,
+          left: 12,
+          width: 64,
+          height: 64,
+          borderRadius: "50%",
+          opacity: 0.85,
+          pointerEvents: "none",
+          zIndex: 50,
+        }}
+      />
     </div>
   );
 }

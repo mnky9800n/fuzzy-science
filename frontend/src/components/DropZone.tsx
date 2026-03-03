@@ -5,6 +5,77 @@ interface DropZoneProps {
   onUploadComplete?: () => void;
 }
 
+const SUPPORTED_EXTENSIONS = new Set([
+  ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff",
+  ".txt", ".md", ".markdown", ".rst", ".csv", ".json", ".yaml", ".yml", ".toml",
+]);
+
+function isSupportedFile(name: string): boolean {
+  const ext = name.slice(name.lastIndexOf(".")).toLowerCase();
+  return SUPPORTED_EXTENSIONS.has(ext);
+}
+
+async function readEntryRecursively(entry: FileSystemEntry): Promise<File[]> {
+  if (entry.isFile) {
+    return new Promise((resolve) => {
+      (entry as FileSystemFileEntry).file((file) => {
+        if (isSupportedFile(file.name)) {
+          resolve([file]);
+        } else {
+          resolve([]);
+        }
+      });
+    });
+  }
+
+  if (entry.isDirectory) {
+    const dirReader = (entry as FileSystemDirectoryEntry).createReader();
+    const entries = await new Promise<FileSystemEntry[]>((resolve) => {
+      const allEntries: FileSystemEntry[] = [];
+      const readBatch = () => {
+        dirReader.readEntries((batch) => {
+          if (batch.length === 0) {
+            resolve(allEntries);
+          } else {
+            allEntries.push(...batch);
+            readBatch();
+          }
+        });
+      };
+      readBatch();
+    });
+
+    const files: File[] = [];
+    for (const child of entries) {
+      const childFiles = await readEntryRecursively(child);
+      files.push(...childFiles);
+    }
+    return files;
+  }
+
+  return [];
+}
+
+async function getFilesFromDataTransfer(dataTransfer: DataTransfer): Promise<File[]> {
+  const items = Array.from(dataTransfer.items);
+  const entries = items
+    .map((item) => item.webkitGetAsEntry?.())
+    .filter((entry): entry is FileSystemEntry => entry !== null && entry !== undefined);
+
+  // If we got entries (modern browsers), use recursive traversal
+  if (entries.length > 0) {
+    const allFiles: File[] = [];
+    for (const entry of entries) {
+      const files = await readEntryRecursively(entry);
+      allFiles.push(...files);
+    }
+    return allFiles;
+  }
+
+  // Fallback: plain file list (no folder support)
+  return Array.from(dataTransfer.files).filter((f) => isSupportedFile(f.name));
+}
+
 export default function DropZone({ onUploadComplete }: DropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -14,6 +85,7 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
 
   const uploadFiles = useCallback(
     async (files: File[]) => {
+      if (files.length === 0) return;
       setUploading(true);
       setTotalCount(files.length);
       setUploadCount(0);
@@ -43,11 +115,11 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
   }, []);
 
   const handleDrop = useCallback(
-    (e: React.DragEvent) => {
+    async (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragging(false);
-      const files = Array.from(e.dataTransfer.files);
-      if (files.length > 0) uploadFiles(files);
+      const files = await getFilesFromDataTransfer(e.dataTransfer);
+      uploadFiles(files);
     },
     [uploadFiles]
   );
@@ -56,7 +128,7 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files || []);
+      const files = Array.from(e.target.files || []).filter((f) => isSupportedFile(f.name));
       if (files.length > 0) uploadFiles(files);
       e.target.value = "";
     },
@@ -93,7 +165,7 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
         </p>
       ) : (
         <p style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>
-          Drop PDFs, images, or text files here
+          Drop files or folders here
           <br />
           <span style={{ fontSize: "0.75rem" }}>or click to browse</span>
         </p>
