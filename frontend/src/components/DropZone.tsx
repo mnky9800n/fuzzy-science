@@ -82,6 +82,7 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
   const [uploadCount, setUploadCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const uploadFiles = useCallback(
     async (files: File[]) => {
@@ -124,8 +125,6 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
     [uploadFiles]
   );
 
-  const handleClick = () => fileInputRef.current?.click();
-
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(e.target.files || []).filter((f) => isSupportedFile(f.name));
@@ -135,18 +134,26 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
     [uploadFiles]
   );
 
+  const linkStyle: React.CSSProperties = {
+    color: "var(--accent)",
+    cursor: "pointer",
+    textDecoration: "underline",
+    background: "none",
+    border: "none",
+    fontSize: "0.75rem",
+    padding: 0,
+  };
+
   return (
     <div
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      onClick={handleClick}
       style={{
         border: `2px dashed ${isDragging ? "var(--accent)" : "var(--border)"}`,
         borderRadius: 8,
         padding: 24,
         textAlign: "center",
-        cursor: "pointer",
         transition: "border-color 0.2s",
         backgroundColor: isDragging ? "rgba(108, 99, 255, 0.05)" : "transparent",
       }}
@@ -159,16 +166,32 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
         onChange={handleFileSelect}
         style={{ display: "none" }}
       />
+      <input
+        ref={folderInputRef}
+        type="file"
+        // @ts-expect-error webkitdirectory is non-standard but widely supported
+        webkitdirectory=""
+        onChange={handleFileSelect}
+        style={{ display: "none" }}
+      />
       {uploading ? (
         <p style={{ color: "var(--accent)", fontSize: "0.875rem" }}>
           Uploading {uploadCount}/{totalCount}...
         </p>
       ) : (
-        <p style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>
-          Drop files or folders here
-          <br />
-          <span style={{ fontSize: "0.75rem" }}>or click to browse</span>
-        </p>
+        <div>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginBottom: 8 }}>
+            Drop files or folders here
+          </p>
+          <div style={{ display: "flex", justifyContent: "center", gap: 12 }}>
+            <button onClick={() => fileInputRef.current?.click()} style={linkStyle}>
+              browse files
+            </button>
+            <button onClick={() => folderInputRef.current?.click()} style={linkStyle}>
+              browse folders
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
