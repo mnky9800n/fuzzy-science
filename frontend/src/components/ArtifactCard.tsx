@@ -1,3 +1,98 @@
-export default function ArtifactCard() {
-  return <div>Artifact Card (Phase 1)</div>;
+import type { Artifact } from "../types";
+
+interface ArtifactCardProps {
+  artifact: Artifact;
+  onDelete?: (id: string) => void;
+}
+
+const TYPE_COLORS: Record<string, string> = {
+  pdf: "#ef4444",
+  image: "#22c55e",
+  text: "#3b82f6",
+};
+
+function formatFileSize(bytes: number | null): string {
+  if (bytes === null) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDate(dateStr: string | null): string {
+  if (!dateStr) return "";
+  return new Date(dateStr).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+export default function ArtifactCard({ artifact, onDelete }: ArtifactCardProps) {
+  return (
+    <div
+      style={{
+        padding: 12,
+        borderRadius: 8,
+        backgroundColor: "var(--surface)",
+        border: "1px solid var(--border)",
+        display: "flex",
+        flexDirection: "column",
+        gap: 4,
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+        <span
+          style={{
+            fontSize: "0.8125rem",
+            fontWeight: 500,
+            wordBreak: "break-word",
+            flex: 1,
+          }}
+        >
+          {artifact.filename}
+        </span>
+        {onDelete && (
+          <button
+            onClick={() => onDelete(artifact.id)}
+            style={{
+              background: "none",
+              border: "none",
+              color: "var(--text-muted)",
+              cursor: "pointer",
+              fontSize: "0.75rem",
+              padding: "2px 6px",
+              marginLeft: 4,
+            }}
+          >
+            x
+          </button>
+        )}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          gap: 8,
+          alignItems: "center",
+          fontSize: "0.75rem",
+          color: "var(--text-muted)",
+        }}
+      >
+        <span
+          style={{
+            backgroundColor: TYPE_COLORS[artifact.artifact_type] || "var(--accent)",
+            color: "white",
+            padding: "1px 6px",
+            borderRadius: 4,
+            fontSize: "0.6875rem",
+            fontWeight: 600,
+            textTransform: "uppercase",
+          }}
+        >
+          {artifact.artifact_type}
+        </span>
+        <span>{formatFileSize(artifact.file_size_bytes)}</span>
+        <span>{formatDate(artifact.file_modified_at)}</span>
+      </div>
+    </div>
+  );
 }

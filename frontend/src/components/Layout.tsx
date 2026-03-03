@@ -1,4 +1,7 @@
+import { useArtifacts } from "../hooks/useArtifacts";
+import { deleteArtifact } from "../api/artifacts";
 import DropZone from "./DropZone";
+import ArtifactCard from "./ArtifactCard";
 import ProcessingStatus from "./ProcessingStatus";
 
 interface LayoutProps {
@@ -6,6 +9,13 @@ interface LayoutProps {
 }
 
 export default function Layout({ backendStatus }: LayoutProps) {
+  const { artifacts, loading, refresh } = useArtifacts();
+
+  const handleDelete = async (id: string) => {
+    await deleteArtifact(id);
+    refresh();
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
       <header
@@ -45,14 +55,33 @@ export default function Layout({ backendStatus }: LayoutProps) {
             display: "flex",
             flexDirection: "column",
             gap: 16,
+            overflowY: "auto",
           }}
         >
-          <DropZone />
+          <DropZone onUploadComplete={refresh} />
           <ProcessingStatus />
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {loading ? (
+              <p style={{ color: "var(--text-muted)", fontSize: "0.8125rem" }}>Loading artifacts...</p>
+            ) : artifacts.length === 0 ? (
+              <p style={{ color: "var(--text-muted)", fontSize: "0.8125rem" }}>No artifacts yet</p>
+            ) : (
+              <>
+                <p style={{ color: "var(--text-muted)", fontSize: "0.75rem", fontWeight: 500 }}>
+                  {artifacts.length} artifact{artifacts.length !== 1 ? "s" : ""}
+                </p>
+                {artifacts.map((a) => (
+                  <ArtifactCard key={a.id} artifact={a} onDelete={handleDelete} />
+                ))}
+              </>
+            )}
+          </div>
         </aside>
         <main style={{ flex: 1, padding: 24 }}>
           <p style={{ color: "var(--text-muted)" }}>
-            Drop files in the sidebar to get started. After processing, the timeline will appear here.
+            {artifacts.length === 0
+              ? "Drop files in the sidebar to get started. After processing, the timeline will appear here."
+              : "Click \"Process\" to embed and cluster your artifacts. The timeline will appear here."}
           </p>
         </main>
       </div>
