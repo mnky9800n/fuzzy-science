@@ -9,7 +9,7 @@ interface ArtifactGridProps {
 }
 
 type SortKey = "filename" | "artifact_type" | "file_modified_at" | "ingested_at";
-type FilterType = "all" | "pdf" | "image" | "text";
+type FilterType = "all" | "pdf" | "image" | "text" | "email";
 
 export default function ArtifactGrid({ artifacts, onArtifactClick, onDelete }: ArtifactGridProps) {
   const [filter, setFilter] = useState<FilterType>("all");
@@ -37,7 +37,7 @@ export default function ArtifactGrid({ artifacts, onArtifactClick, onDelete }: A
   }, [artifacts, filter, sort, search]);
 
   const counts = useMemo(() => {
-    const c = { all: artifacts.length, pdf: 0, image: 0, text: 0 };
+    const c = { all: artifacts.length, pdf: 0, image: 0, text: 0, email: 0 };
     for (const a of artifacts) {
       if (a.artifact_type in c) c[a.artifact_type as FilterType]++;
     }
@@ -61,7 +61,7 @@ export default function ArtifactGrid({ artifacts, onArtifactClick, onDelete }: A
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         {/* Filter pills */}
         <div style={{ display: "flex", gap: 6 }}>
-          {(["all", "pdf", "image", "text"] as FilterType[]).map((f) => (
+          {(["all", "pdf", "image", "text", "email"] as FilterType[]).map((f) => (
             <button key={f} onClick={() => setFilter(f)} style={pillStyle(filter === f)}>
               {f === "all" ? "All" : f.toUpperCase()} ({counts[f]})
             </button>

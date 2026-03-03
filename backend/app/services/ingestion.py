@@ -10,14 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.tables import artifacts
-from app.services.file_parsing import parse_file, detect_artifact_type
-
-# Binary files we should skip entirely
-SKIP_EXTENSIONS = {".pyc", ".pyo", ".so", ".dylib", ".o", ".a", ".exe", ".dll",
-                   ".whl", ".egg", ".tar", ".gz", ".zip", ".rar", ".7z",
-                   ".pack", ".idx"}
-SKIP_DIRS = {"node_modules", "__pycache__", ".venv", "venv", ".tox", "dist", "build",
-             ".eggs", "*.egg-info"}
+from app.services.file_parsing import parse_file
 
 
 def save_uploaded_file(
@@ -59,39 +52,17 @@ def save_uploaded_file(
     return {**row, "id": str(artifact_id)}
 
 
-def _should_skip_dir(dirname: str) -> bool:
-    if dirname in SKIP_DIRS:
-        return True
-    for pattern in SKIP_DIRS:
-        if pattern.startswith("*") and dirname.endswith(pattern[1:]):
-            return True
-    return False
-
-
 def _should_skip_file(filepath: Path) -> bool:
-    if filepath.suffix.lower() in SKIP_EXTENSIONS:
-        return True
-    # Skip very large files (>50MB)
+    """Only skip files that are too large or empty."""
     try:
-        if filepath.stat().st_size > 50 * 1024 * 1024:
+        size = filepath.stat().st_size
+        if size > 50 * 1024 * 1024:  # >50MB
             return True
-        # Skip empty files
-        if filepath.stat().st_size == 0:
+        if size == 0:
             return True
     except OSError:
         return True
     return False
-
-
-def _is_binary(filepath: Path) -> bool:
-    """Quick check if a file is binary by reading first 8KB."""
-    try:
-        with open(filepath, "rb") as f:
-            chunk = f.read(8192)
-        # If it has null bytes, it's binary
-        return b"\x00" in chunk
-    except OSError:
-        return True
 
 
 def ingest_local_path(
@@ -99,19 +70,16 @@ def ingest_local_path(
     local_path: str,
     progress_callback=None,
 ) -> dict:
-    """Walk a local directory and ingest all supported files.
+    """Walk a local directory and ingest all files.
 
     The path is relative to the user's home directory which is mounted
-    at LOCAL_MOUNT_PATH inside the container.
+    at LOCAL_MOUNT_PATH inside the container. No hardcoded skip lists —
+    the file parser decides what's text vs binary.
     """
-    # Resolve the path: user provides path relative to their home, or absolute
     mount = Path(settings.local_mount_path)
     if local_path.startswith("~"):
-        # ~/repos/foo -> /host/repos/foo
-        source_dir = mount / local_path[2:]
+        source_dir = mount / local_path[2:].lstrip("/")
     elif local_path.startswith("/"):
-        # /Users/someone/repos/foo -> try to map it
-        # The home dir is mounted at /host, so strip the home prefix
         home_prefix = str(Path.home())
         if local_path.startswith(home_prefix):
             source_dir = mount / local_path[len(home_prefix) + 1:]
@@ -125,14 +93,10 @@ def ingest_local_path(
     if not source_dir.is_dir():
         raise ValueError(f"Path is not a directory: {local_path}")
 
-    # Collect all files first
+    # Collect all files
     all_files = []
     for item in sorted(source_dir.rglob("*")):
         if not item.is_file():
-            continue
-        # Check if any parent dir should be skipped
-        rel = item.relative_to(source_dir)
-        if any(_should_skip_dir(part) for part in rel.parts[:-1]):
             continue
         if _should_skip_file(item):
             continue
@@ -144,20 +108,6 @@ def ingest_local_path(
 
     for i, filepath in enumerate(all_files):
         try:
-            # Check if it's binary (skip non-image, non-pdf binary files)
-            ext = filepath.suffix.lower()
-            if ext not in {".pdf"} and ext not in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff"}:
-                if _is_binary(filepath):
-                    skipped += 1
-                    continue
-
-            # Determine artifact type
-            try:
-                detect_artifact_type(filepath.name)
-            except ValueError:
-                skipped += 1
-                continue
-
             # Copy file to storage
             artifact_id = uuid.uuid4()
             storage_dir = Path(settings.storage_path) / str(artifact_id)
@@ -165,6 +115,7 @@ def ingest_local_path(
             storage_path = storage_dir / filepath.name
             shutil.copy2(str(filepath), str(storage_path))
 
+            # Let the parser decide if it's supported
             parsed = parse_file(str(storage_path), filepath.name)
             stat = filepath.stat()
 
@@ -188,7 +139,14 @@ def ingest_local_path(
             db.commit()
             ingested += 1
 
-        except Exception as e:
+        except (ValueError, OSError):
+            # ValueError from parse_file means binary/unsupported — clean up and skip
+            cleanup = Path(settings.storage_path) / str(artifact_id)
+            if cleanup.exists():
+                shutil.rmtree(cleanup, ignore_errors=True)
+            skipped += 1
+            continue
+        except Exception:
             skipped += 1
             continue
 

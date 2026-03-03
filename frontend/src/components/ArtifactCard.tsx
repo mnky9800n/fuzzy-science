@@ -11,6 +11,7 @@ const TYPE_COLORS: Record<string, string> = {
   pdf: "#ef4444",
   image: "#22c55e",
   text: "#3b82f6",
+  email: "#f59e0b",
 };
 
 function formatFileSize(bytes: number | null): string {
