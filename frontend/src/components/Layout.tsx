@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useArtifacts } from "../hooks/useArtifacts";
 import { deleteArtifact } from "../api/artifacts";
+import { triggerEmbed, triggerCluster } from "../api/processing";
 import DropZone from "./DropZone";
 import ArtifactCard from "./ArtifactCard";
 import ProcessingStatus from "./ProcessingStatus";
@@ -10,10 +12,23 @@ interface LayoutProps {
 
 export default function Layout({ backendStatus }: LayoutProps) {
   const { artifacts, loading, refresh } = useArtifacts();
+  const [processing, setProcessing] = useState(false);
 
   const handleDelete = async (id: string) => {
     await deleteArtifact(id);
     refresh();
+  };
+
+  const handleProcess = async () => {
+    setProcessing(true);
+    try {
+      await triggerEmbed();
+      await triggerCluster();
+    } catch (err) {
+      console.error("Processing failed:", err);
+    } finally {
+      setProcessing(false);
+    }
   };
 
   return (
@@ -59,7 +74,27 @@ export default function Layout({ backendStatus }: LayoutProps) {
           }}
         >
           <DropZone onUploadComplete={refresh} />
+
+          <button
+            onClick={handleProcess}
+            disabled={processing || artifacts.length === 0}
+            style={{
+              padding: "10px 16px",
+              borderRadius: 8,
+              border: "none",
+              backgroundColor: processing || artifacts.length === 0 ? "var(--border)" : "var(--accent)",
+              color: processing || artifacts.length === 0 ? "var(--text-muted)" : "white",
+              fontWeight: 600,
+              fontSize: "0.875rem",
+              cursor: processing || artifacts.length === 0 ? "not-allowed" : "pointer",
+              transition: "background-color 0.2s",
+            }}
+          >
+            {processing ? "Processing..." : "Process"}
+          </button>
+
           <ProcessingStatus />
+
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {loading ? (
               <p style={{ color: "var(--text-muted)", fontSize: "0.8125rem" }}>Loading artifacts...</p>
