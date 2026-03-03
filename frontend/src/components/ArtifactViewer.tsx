@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import type { Artifact } from "../types";
 import { apiFetch } from "../api/client";
+import AnnotationForm from "./AnnotationForm";
 
 interface ArtifactViewerProps {
   artifactId: string;
@@ -110,6 +111,8 @@ export default function ArtifactViewer({ artifactId, onClose }: ArtifactViewerPr
           </pre>
         )}
       </div>
+
+      <AnnotationForm artifactId={artifactId} />
     </div>
   );
 }
