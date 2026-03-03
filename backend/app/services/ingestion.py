@@ -21,18 +21,21 @@ def save_uploaded_file(
     file_modified_at: datetime | None = None,
 ) -> dict:
     artifact_id = uuid.uuid4()
+    # Use only the basename for storage — filename may contain folder paths
+    # from webkitdirectory uploads (e.g. "subfolder/report.pdf")
+    safe_name = Path(filename).name
     storage_dir = Path(settings.storage_path) / str(artifact_id)
     storage_dir.mkdir(parents=True, exist_ok=True)
-    storage_path = storage_dir / filename
+    storage_path = storage_dir / safe_name
     storage_path.write_bytes(file_bytes)
 
-    parsed = parse_file(str(storage_path), filename)
+    parsed = parse_file(str(storage_path), safe_name)
 
     now = datetime.now(timezone.utc)
     row = {
         "id": artifact_id,
-        "filename": filename,
-        "original_path": original_path,
+        "filename": safe_name,
+        "original_path": original_path or filename,
         "file_type": parsed.file_type,
         "artifact_type": parsed.artifact_type,
         "storage_path": str(storage_path),
