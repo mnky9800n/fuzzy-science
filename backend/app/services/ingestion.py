@@ -31,6 +31,8 @@ def save_uploaded_file(
     parsed = parse_file(str(storage_path), safe_name)
 
     now = datetime.now(timezone.utc)
+    # Priority for file_modified_at: content_date > provided value > now
+    effective_date = parsed.content_date or file_modified_at or now
     row = {
         "id": artifact_id,
         "filename": safe_name,
@@ -40,7 +42,7 @@ def save_uploaded_file(
         "storage_path": str(storage_path),
         "file_size_bytes": parsed.file_size_bytes,
         "file_created_at": file_created_at,
-        "file_modified_at": file_modified_at or now,
+        "file_modified_at": effective_date,
         "ingested_at": now,
         "extracted_text": parsed.extracted_text,
         "ingest_source": "local_file",
@@ -120,6 +122,9 @@ def ingest_local_path(
             stat = filepath.stat()
 
             now = datetime.now(timezone.utc)
+            fs_mtime = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
+            # Priority: content_date (email Date header, PDF metadata) > filesystem mtime
+            effective_date = parsed.content_date or fs_mtime
             row = {
                 "id": artifact_id,
                 "filename": filepath.name,
@@ -129,7 +134,7 @@ def ingest_local_path(
                 "storage_path": str(storage_path),
                 "file_size_bytes": parsed.file_size_bytes,
                 "file_created_at": datetime.fromtimestamp(stat.st_birthtime, tz=timezone.utc) if hasattr(stat, "st_birthtime") else None,
-                "file_modified_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
+                "file_modified_at": effective_date,
                 "ingested_at": now,
                 "extracted_text": parsed.extracted_text,
                 "ingest_source": "local_path",

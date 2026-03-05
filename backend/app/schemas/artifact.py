@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -16,6 +17,7 @@ class ArtifactResponse(BaseModel):
     ingested_at: datetime
     extracted_text: str | None = None
     ingest_source: str = "local_file"
+    embedding_status: Literal["embedded", "outdated", "pending"] = "pending"
 
     model_config = {"from_attributes": True}
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useArtifacts } from "../hooks/useArtifacts";
 import { deleteArtifact } from "../api/artifacts";
 import { triggerEmbed, triggerCluster, waitForTask } from "../api/processing";
@@ -21,6 +21,29 @@ export default function Layout({ backendStatus }: LayoutProps) {
   const [timelineClusters, setTimelineClusters] = useState<TimelineCluster[]>([]);
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
+  const [timelineHeight, setTimelineHeight] = useState(500);
+  const dragging = useRef(false);
+  const startY = useRef(0);
+  const startHeight = useRef(0);
+
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (!dragging.current) return;
+      const delta = e.clientY - startY.current;
+      setTimelineHeight(Math.max(80, Math.min(600, startHeight.current + delta)));
+    };
+    const onMouseUp = () => {
+      dragging.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+  }, []);
 
   const refreshTimeline = useCallback(() => {
     getTimeline().then(setTimelineClusters).catch(console.error);
@@ -40,7 +63,12 @@ export default function Layout({ backendStatus }: LayoutProps) {
     try {
       // Start embedding and wait for it to finish
       const embedResult = await triggerEmbed();
-      await waitForTask(embedResult.task_id);
+      const embedStatus = await waitForTask(embedResult.task_id);
+
+      if (embedStatus.status === "FAILURE") {
+        console.error("Embedding failed:", embedStatus.result);
+        return;
+      }
 
       // Now start clustering (embeddings are ready)
       const clusterResult = await triggerCluster();
@@ -57,7 +85,7 @@ export default function Layout({ backendStatus }: LayoutProps) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden" }}>
       <header
         style={{
           padding: "16px 24px",
@@ -178,13 +206,33 @@ export default function Layout({ backendStatus }: LayoutProps) {
 
         <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
           {/* Timeline */}
-          <div style={{ borderBottom: "1px solid var(--border)", padding: "16px 24px" }}>
+          <div style={{ height: timelineHeight, minHeight: 80, padding: "16px 24px", overflow: "hidden" }}>
             <Timeline
               clusters={timelineClusters}
+              artifacts={artifacts}
               onClusterClick={setSelectedClusterId}
               selectedClusterId={selectedClusterId}
+              height={timelineHeight - 32}
             />
           </div>
+          {/* Drag handle */}
+          <div
+            onMouseDown={(e) => {
+              dragging.current = true;
+              startY.current = e.clientY;
+              startHeight.current = timelineHeight;
+              document.body.style.cursor = "row-resize";
+              document.body.style.userSelect = "none";
+            }}
+            style={{
+              height: 5,
+              cursor: "row-resize",
+              backgroundColor: "var(--border)",
+              flexShrink: 0,
+            }}
+            onMouseOver={(e) => (e.currentTarget.style.backgroundColor = "var(--accent)")}
+            onMouseOut={(e) => (e.currentTarget.style.backgroundColor = "var(--border)")}
+          />
 
           {/* Content area */}
           <div style={{ flex: 1, overflow: "auto" }}>

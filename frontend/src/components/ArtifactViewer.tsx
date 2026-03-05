@@ -94,7 +94,7 @@ export default function ArtifactViewer({ artifactId, onClose }: ArtifactViewerPr
           </div>
         )}
 
-        {artifact.artifact_type === "text" && (
+        {(artifact.artifact_type === "text" || artifact.artifact_type === "email") && (
           <pre
             style={{
               backgroundColor: "var(--surface)",

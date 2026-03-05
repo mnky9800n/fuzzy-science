@@ -1,4 +1,4 @@
-import type { Artifact } from "../types";
+import type { Artifact, EmbeddingStatus } from "../types";
 
 interface ArtifactCardProps {
   artifact: Artifact;
@@ -6,6 +6,18 @@ interface ArtifactCardProps {
   onDelete?: (id: string) => void;
   compact?: boolean;
 }
+
+const EMBEDDING_STATUS_COLOR: Record<EmbeddingStatus, string> = {
+  embedded: "#22c55e",
+  outdated: "#f59e0b",
+  pending: "#ef4444",
+};
+
+const EMBEDDING_STATUS_LABEL: Record<EmbeddingStatus, string> = {
+  embedded: "Embedding up to date",
+  outdated: "Embedding out of date",
+  pending: "No embedding",
+};
 
 const TYPE_COLORS: Record<string, string> = {
   pdf: "#ef4444",
@@ -49,16 +61,30 @@ export default function ArtifactCard({ artifact, onClick, onDelete, compact }: A
       onMouseOut={onClick ? (e) => (e.currentTarget.style.borderColor = "var(--border)") : undefined}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-        <span
-          style={{
-            fontSize: "0.8125rem",
-            fontWeight: 500,
-            wordBreak: "break-word",
-            flex: 1,
-          }}
-        >
-          {artifact.filename}
-        </span>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, flex: 1, minWidth: 0 }}>
+          <span
+            title={EMBEDDING_STATUS_LABEL[artifact.embedding_status]}
+            style={{
+              flexShrink: 0,
+              width: 8,
+              height: 8,
+              borderRadius: "50%",
+              backgroundColor: EMBEDDING_STATUS_COLOR[artifact.embedding_status],
+              display: "inline-block",
+              marginTop: 1,
+            }}
+          />
+          <span
+            style={{
+              fontSize: "0.8125rem",
+              fontWeight: 500,
+              wordBreak: "break-word",
+              minWidth: 0,
+            }}
+          >
+            {artifact.filename}
+          </span>
+        </div>
         {onDelete && (
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(artifact.id); }}

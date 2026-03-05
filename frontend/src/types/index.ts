@@ -1,3 +1,5 @@
+export type EmbeddingStatus = "embedded" | "outdated" | "pending";
+
 export interface Artifact {
   id: string;
   filename: string;
@@ -9,6 +11,7 @@ export interface Artifact {
   file_modified_at: string | null;
   ingested_at: string;
   extracted_text: string | null;
+  embedding_status: EmbeddingStatus;
 }
 
 export interface Cluster {

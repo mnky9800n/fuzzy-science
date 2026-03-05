@@ -5,26 +5,10 @@ interface DropZoneProps {
   onUploadComplete?: () => void;
 }
 
-const SUPPORTED_EXTENSIONS = new Set([
-  ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff",
-  ".txt", ".md", ".markdown", ".rst", ".csv", ".json", ".yaml", ".yml", ".toml",
-]);
-
-function isSupportedFile(name: string): boolean {
-  const ext = name.slice(name.lastIndexOf(".")).toLowerCase();
-  return SUPPORTED_EXTENSIONS.has(ext);
-}
-
 async function readEntryRecursively(entry: FileSystemEntry): Promise<File[]> {
   if (entry.isFile) {
     return new Promise((resolve) => {
-      (entry as FileSystemFileEntry).file((file) => {
-        if (isSupportedFile(file.name)) {
-          resolve([file]);
-        } else {
-          resolve([]);
-        }
-      });
+      (entry as FileSystemFileEntry).file((file) => resolve([file]));
     });
   }
 
@@ -73,7 +57,7 @@ async function getFilesFromDataTransfer(dataTransfer: DataTransfer): Promise<Fil
   }
 
   // Fallback: plain file list (no folder support)
-  return Array.from(dataTransfer.files).filter((f) => isSupportedFile(f.name));
+  return Array.from(dataTransfer.files);
 }
 
 export default function DropZone({ onUploadComplete }: DropZoneProps) {
@@ -129,7 +113,7 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files || []).filter((f) => isSupportedFile(f.name));
+      const files = Array.from(e.target.files || []);
       if (files.length > 0) uploadFiles(files);
       e.target.value = "";
     },
@@ -179,7 +163,7 @@ export default function DropZone({ onUploadComplete }: DropZoneProps) {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.csv,.json,.yaml,.yml"
+        accept="*/*"
         onChange={handleFileSelect}
         style={{ display: "none" }}
       />

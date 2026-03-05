@@ -5,13 +5,15 @@ from datetime import datetime, timezone
 
 import httpx
 from sqlalchemy import insert, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.tables import artifacts, artifact_embeddings
 
 MODEL_NAME = "nomic-embed-text-v1.5"
-BATCH_SIZE = 32
+BATCH_SIZE = 1
+MAX_TEXT_CHARS = 8000  # ~2k tokens, conservative for memory-constrained environments
 
 
 def get_pending_artifacts(db: Session) -> list[dict]:
@@ -40,22 +42,27 @@ def call_embed_service(texts: list[str]) -> list[list[float]]:
 
 def embed_artifact_batch(db: Session, artifact_rows: list[dict]) -> int:
     """Embed a batch of artifacts and store in DB. Returns count embedded."""
-    texts = [row["extracted_text"] for row in artifact_rows]
+    texts = [(row["extracted_text"] or "")[:MAX_TEXT_CHARS] for row in artifact_rows]
     embeddings = call_embed_service(texts)
 
     now = datetime.now(timezone.utc)
+    count = 0
     for row, embedding in zip(artifact_rows, embeddings):
-        db.execute(
-            insert(artifact_embeddings).values(
-                id=uuid.uuid4(),
-                artifact_id=row["id"],
-                embedding=embedding,
-                model_name=MODEL_NAME,
-                created_at=now,
+        try:
+            db.execute(
+                insert(artifact_embeddings).values(
+                    id=uuid.uuid4(),
+                    artifact_id=row["id"],
+                    embedding=embedding,
+                    model_name=MODEL_NAME,
+                    created_at=now,
+                )
             )
-        )
-    db.commit()
-    return len(embeddings)
+            db.commit()
+            count += 1
+        except IntegrityError:
+            db.rollback()
+    return count
 
 
 def embed_all_pending(db: Session, progress_callback=None) -> dict:
