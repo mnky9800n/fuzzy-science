@@ -15,6 +15,9 @@ from app.models.tables import (
     cluster_memberships,
     cluster_runs,
     clusters,
+    research_themes,
+    theme_artifact_links,
+    theme_cluster_links,
 )
 
 
@@ -110,6 +113,16 @@ def run_clustering_pipeline(
     progress_callback=None,
 ) -> dict:
     """Full clustering pipeline: fetch → segment → cluster → store."""
+    # Clean up previous runs
+    from sqlalchemy import delete
+    db.execute(delete(theme_artifact_links))
+    db.execute(delete(theme_cluster_links))
+    db.execute(delete(research_themes))
+    db.execute(delete(cluster_memberships))
+    db.execute(delete(clusters))
+    db.execute(delete(cluster_runs).where(cluster_runs.c.id != run_id))
+    db.commit()
+
     data = fetch_embedded_artifacts(db)
 
     if not data:
@@ -137,7 +150,9 @@ def run_clustering_pipeline(
         seg_artifact_ids = artifact_ids[start:end]
         seg_timestamps = timestamps[start:end]
 
-        labels = spatial_clustering(seg_embeddings)
+        # Scale min_cluster_size with segment size to avoid too many tiny clusters
+        seg_min_size = max(3, len(seg_embeddings) // 10)
+        labels = spatial_clustering(seg_embeddings, min_cluster_size=seg_min_size)
         unique_labels = set(labels)
         unique_labels.discard(-1)  # Remove noise label
 

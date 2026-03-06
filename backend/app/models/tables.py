@@ -89,3 +89,35 @@ annotations = Table(
     Column("comment", Text),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
 )
+
+research_themes = Table(
+    "research_themes",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
+    Column("cluster_run_id", UUID(as_uuid=True), ForeignKey("cluster_runs.id", ondelete="CASCADE")),
+    Column("title", Text, nullable=False),
+    Column("description", Text),
+    Column("centroid", Vector(768)),
+    Column("time_first_seen", DateTime(timezone=True)),
+    Column("time_latest", DateTime(timezone=True)),
+    Column("is_novel", Integer, server_default=text("0")),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()")),
+)
+
+theme_artifact_links = Table(
+    "theme_artifact_links",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
+    Column("theme_id", UUID(as_uuid=True), ForeignKey("research_themes.id", ondelete="CASCADE"), nullable=False),
+    Column("artifact_id", UUID(as_uuid=True), ForeignKey("artifacts.id", ondelete="CASCADE"), nullable=False),
+    Column("relevance_score", Float),
+    Column("rank", Integer),
+)
+
+theme_cluster_links = Table(
+    "theme_cluster_links",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
+    Column("theme_id", UUID(as_uuid=True), ForeignKey("research_themes.id", ondelete="CASCADE"), nullable=False),
+    Column("cluster_id", UUID(as_uuid=True), ForeignKey("clusters.id", ondelete="CASCADE"), nullable=False),
+)

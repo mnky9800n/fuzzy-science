@@ -3,12 +3,15 @@ import { useArtifacts } from "../hooks/useArtifacts";
 import { deleteArtifact } from "../api/artifacts";
 import { triggerEmbed, triggerCluster, waitForTask } from "../api/processing";
 import { getTimeline } from "../api/clusters";
-import type { TimelineCluster } from "../types";
+import { getThemes } from "../api/themes";
+import type { TimelineCluster, ResearchTheme } from "../types";
 import DropZone from "./DropZone";
 import ProcessingStatus from "./ProcessingStatus";
 import ArtifactGrid from "./ArtifactGrid";
 import Timeline from "./Timeline";
 import ClusterPanel from "./ClusterPanel";
+import ThemePanel from "./ThemePanel";
+import ThemesList from "./ThemesList";
 import ArtifactViewer from "./ArtifactViewer";
 
 interface LayoutProps {
@@ -21,7 +24,10 @@ export default function Layout({ backendStatus }: LayoutProps) {
   const [timelineClusters, setTimelineClusters] = useState<TimelineCluster[]>([]);
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
-  const [timelineHeight, setTimelineHeight] = useState(500);
+  const [themes, setThemes] = useState<ResearchTheme[]>([]);
+  const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
+  const [timelineHeight, setTimelineHeight] = useState(250);
+  const [timelineCollapsed, setTimelineCollapsed] = useState(false);
   const dragging = useRef(false);
   const startY = useRef(0);
   const startHeight = useRef(0);
@@ -47,6 +53,7 @@ export default function Layout({ backendStatus }: LayoutProps) {
 
   const refreshTimeline = useCallback(() => {
     getTimeline().then(setTimelineClusters).catch(console.error);
+    getThemes().then(setThemes).catch(console.error);
   }, []);
 
   useEffect(() => {
@@ -206,33 +213,79 @@ export default function Layout({ backendStatus }: LayoutProps) {
 
         <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
           {/* Timeline */}
-          <div style={{ height: timelineHeight, minHeight: 80, padding: "16px 24px", overflow: "hidden" }}>
-            <Timeline
-              clusters={timelineClusters}
-              artifacts={artifacts}
-              onClusterClick={setSelectedClusterId}
-              selectedClusterId={selectedClusterId}
-              height={timelineHeight - 32}
-            />
+          <div style={{ borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+            <div
+              onClick={() => setTimelineCollapsed(!timelineCollapsed)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "6px 24px",
+                cursor: "pointer",
+                userSelect: "none",
+              }}
+            >
+              <span style={{ fontSize: "0.6875rem", color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                Timeline
+              </span>
+              <span
+                style={{
+                  fontSize: "0.6875rem",
+                  color: "var(--text-muted)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 4,
+                  padding: "1px 8px",
+                  backgroundColor: "var(--surface)",
+                }}
+              >
+                {timelineCollapsed ? "Show" : "Hide"}
+              </span>
+            </div>
+            {!timelineCollapsed && (
+              <>
+                <div style={{ height: timelineHeight, minHeight: 80, padding: "0 24px 16px", overflow: "hidden" }}>
+                  <Timeline
+                    clusters={timelineClusters}
+                    artifacts={artifacts}
+                    onClusterClick={(id) => { setSelectedClusterId(id); setSelectedThemeId(null); setSelectedArtifactId(null); }}
+                    selectedClusterId={selectedClusterId}
+                    height={timelineHeight - 16}
+                  />
+                </div>
+                {/* Drag handle */}
+                <div
+                  onMouseDown={(e) => {
+                    dragging.current = true;
+                    startY.current = e.clientY;
+                    startHeight.current = timelineHeight;
+                    document.body.style.cursor = "row-resize";
+                    document.body.style.userSelect = "none";
+                  }}
+                  style={{
+                    height: 5,
+                    cursor: "row-resize",
+                    backgroundColor: "var(--border)",
+                    flexShrink: 0,
+                  }}
+                  onMouseOver={(e) => (e.currentTarget.style.backgroundColor = "var(--accent)")}
+                  onMouseOut={(e) => (e.currentTarget.style.backgroundColor = "var(--border)")}
+                />
+              </>
+            )}
           </div>
-          {/* Drag handle */}
-          <div
-            onMouseDown={(e) => {
-              dragging.current = true;
-              startY.current = e.clientY;
-              startHeight.current = timelineHeight;
-              document.body.style.cursor = "row-resize";
-              document.body.style.userSelect = "none";
-            }}
-            style={{
-              height: 5,
-              cursor: "row-resize",
-              backgroundColor: "var(--border)",
-              flexShrink: 0,
-            }}
-            onMouseOver={(e) => (e.currentTarget.style.backgroundColor = "var(--accent)")}
-            onMouseOut={(e) => (e.currentTarget.style.backgroundColor = "var(--border)")}
-          />
+
+          {/* Themes bar */}
+          {themes.length > 0 && (
+            <ThemesList
+              themes={themes}
+              selectedThemeId={selectedThemeId}
+              onThemeClick={(id) => {
+                setSelectedThemeId(selectedThemeId === id ? null : id);
+                setSelectedClusterId(null);
+                setSelectedArtifactId(null);
+              }}
+            />
+          )}
 
           {/* Content area */}
           <div style={{ flex: 1, overflow: "auto" }}>
@@ -240,6 +293,15 @@ export default function Layout({ backendStatus }: LayoutProps) {
               <ArtifactViewer
                 artifactId={selectedArtifactId}
                 onClose={() => setSelectedArtifactId(null)}
+              />
+            ) : selectedThemeId ? (
+              <ThemePanel
+                themeId={selectedThemeId}
+                onArtifactClick={setSelectedArtifactId}
+                onClusterClick={(id) => {
+                  setSelectedClusterId(id);
+                  setSelectedThemeId(null);
+                }}
               />
             ) : selectedClusterId ? (
               <ClusterPanel
