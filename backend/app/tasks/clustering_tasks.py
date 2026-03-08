@@ -9,6 +9,7 @@ from app.database import SessionLocal
 from app.models.tables import cluster_runs
 from app.services.clustering import run_clustering_pipeline
 from app.services.summarization import summarize_all_clusters
+from app.services.theme_extraction import extract_themes, detect_novel_themes
 from sqlalchemy import insert, update
 
 
@@ -48,8 +49,19 @@ def cluster_artifacts(self):
         # Step 1: Cluster
         result = run_clustering_pipeline(db, run_id, progress_callback=clustering_progress)
 
-        # Step 2: Summarize
+        # Step 2: Summarize clusters
         summary_count = summarize_all_clusters(db, run_id, progress_callback=clustering_progress)
+
+        # Step 3: Extract research themes from cluster summaries
+        theme_count = extract_themes(db, run_id, progress_callback=clustering_progress)
+
+        # Step 4: Detect novel themes (compare to previous runs)
+        novel_count = detect_novel_themes(db, run_id)
+        if novel_count > 0:
+            clustering_progress(
+                type="novel_themes_detected",
+                message=f"Detected {novel_count} novel research direction(s)",
+            )
 
         # Mark run as complete
         db.execute(
@@ -66,7 +78,7 @@ def cluster_artifacts(self):
             "processing_events",
             json.dumps({
                 "type": "clustering_complete",
-                "message": f"Clustering complete: {result['clusters']} clusters, {summary_count} summarized",
+                "message": f"Clustering complete: {result['clusters']} clusters, {summary_count} summarized, {theme_count} themes",
                 "task_id": self.request.id,
                 "run_id": str(run_id),
             }),
@@ -77,6 +89,8 @@ def cluster_artifacts(self):
             "segments": result["segments"],
             "clusters": result["clusters"],
             "summarized": summary_count,
+            "themes": theme_count,
+            "novel_themes": novel_count,
         }
 
     except Exception as e:

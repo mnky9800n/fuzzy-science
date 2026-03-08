@@ -75,3 +75,45 @@ export interface ClusterArtifact {
   similarity_score: number | null;
   rank: number | null;
 }
+
+export interface ResearchTheme {
+  id: string;
+  title: string;
+  description: string | null;
+  time_first_seen: string | null;
+  time_latest: string | null;
+  is_novel: boolean;
+  artifact_count: number;
+  cluster_ids: string[];
+  created_at: string | null;
+}
+
+export interface ThemeDetail {
+  id: string;
+  title: string;
+  description: string | null;
+  time_first_seen: string | null;
+  time_latest: string | null;
+  is_novel: boolean;
+  artifacts: ThemeArtifact[];
+  clusters: ThemeCluster[];
+}
+
+export interface ThemeArtifact {
+  id: string;
+  filename: string;
+  artifact_type: string;
+  file_type: string;
+  file_size_bytes: number | null;
+  file_modified_at: string | null;
+  relevance_score: number | null;
+  rank: number | null;
+}
+
+export interface ThemeCluster {
+  id: string;
+  label: string | null;
+  takeaway: string | null;
+  time_start: string | null;
+  time_end: string | null;
+}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import * as d3 from "d3";
 import type { TimelineCluster, Artifact } from "../types";
 
@@ -8,6 +8,32 @@ interface TimelineProps {
   onClusterClick: (clusterId: string) => void;
   selectedClusterId?: string | null;
   height?: number;
+}
+
+function ZoomControls({ isZoomed, onZoomIn, onZoomOut, onReset }: {
+  isZoomed: boolean;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onReset: () => void;
+}) {
+  const btnStyle: React.CSSProperties = {
+    padding: "2px 7px",
+    borderRadius: 4,
+    border: "1px solid var(--border)",
+    backgroundColor: "var(--surface)",
+    color: "var(--text-muted)",
+    fontSize: "0.8125rem",
+    cursor: "pointer",
+    lineHeight: 1,
+    fontWeight: 600,
+  };
+  return (
+    <div style={{ position: "absolute", top: 4, right: 4, display: "flex", gap: 3, zIndex: 5 }}>
+      <button onClick={onZoomIn} style={btnStyle} title="Zoom in">+</button>
+      <button onClick={onZoomOut} style={btnStyle} title="Zoom out">&minus;</button>
+      {isZoomed && <button onClick={onReset} style={{ ...btnStyle, fontSize: "0.6875rem" }}>Reset</button>}
+    </div>
+  );
 }
 
 const COLORS = [
@@ -26,7 +52,6 @@ export default function Timeline({ clusters, artifacts, onClusterClick, selected
 
   const [activeTab, setActiveTab] = useState<TabId>("activity");
 
-  // Auto-switch to clusters tab when clusters become available
   useEffect(() => {
     if (hasClusters) setActiveTab("clusters");
   }, [hasClusters]);
@@ -48,7 +73,6 @@ export default function Timeline({ clusters, artifacts, onClusterClick, selected
 
   return (
     <div>
-      {/* Tab bar */}
       <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
         {visibleTabs.map((tab) => (
           <button
@@ -70,7 +94,6 @@ export default function Timeline({ clusters, artifacts, onClusterClick, selected
         ))}
       </div>
 
-      {/* Panels */}
       {activeTab === "activity" && (
         <ActivityChart artifacts={artifacts} height={panelHeight ? panelHeight - 36 : undefined} />
       )}
@@ -107,6 +130,8 @@ interface TypedWeekBin {
 function ActivityChart({ artifacts, height: chartHeight }: { artifacts: Artifact[]; height?: number }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown>>();
+  const [isZoomed, setIsZoomed] = useState(false);
 
   const weekBins = useMemo<TypedWeekBin[]>(() => {
     const dated = artifacts
@@ -136,6 +161,15 @@ function ActivityChart({ artifacts, height: chartHeight }: { artifacts: Artifact
     return bins;
   }, [artifacts]);
 
+  const resetZoom = useCallback(() => {
+    if (svgRef.current && zoomRef.current) {
+      d3.select(svgRef.current)
+        .transition()
+        .duration(300)
+        .call(zoomRef.current.transform, d3.zoomIdentity);
+    }
+  }, []);
+
   useEffect(() => {
     if (!svgRef.current || !containerRef.current || weekBins.length === 0) return;
 
@@ -150,6 +184,10 @@ function ActivityChart({ artifacts, height: chartHeight }: { artifacts: Artifact
     svg.selectAll("*").remove();
     svg.attr("width", width).attr("height", height);
 
+    // Clip path
+    svg.append("defs").append("clipPath").attr("id", "clip-activity")
+      .append("rect").attr("width", innerWidth).attr("height", innerHeight);
+
     const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
 
     // X scale
@@ -163,7 +201,9 @@ function ActivityChart({ artifacts, height: chartHeight }: { artifacts: Artifact
       .domain([new Date(timeExtent[0].getTime() - pad), new Date(timeExtent[1].getTime() + pad)])
       .range([0, innerWidth]);
 
-    // Y scale — log
+    const xScaleOrig = xScale.copy();
+
+    // Y scale
     const maxCount = d3.max(weekBins, (d) => d.total) || 1;
     const yScale = d3
       .scaleLog()
@@ -172,12 +212,10 @@ function ActivityChart({ artifacts, height: chartHeight }: { artifacts: Artifact
       .clamp(true);
 
     // X axis
-    g.append("g")
-      .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(xScale).ticks(6).tickFormat(d3.timeFormat("%b %Y") as any))
-      .selectAll("text")
-      .style("fill", "#8b8fa3")
-      .style("font-size", "13px");
+    const xAxisG = g.append("g")
+      .attr("transform", `translate(0,${innerHeight})`);
+    const xAxis = d3.axisBottom(xScale).ticks(6).tickFormat(d3.timeFormat("%b %Y") as any);
+    xAxisG.call(xAxis).selectAll("text").style("fill", "#8b8fa3").style("font-size", "13px");
 
     // Y axis
     g.append("g")
@@ -189,30 +227,38 @@ function ActivityChart({ artifacts, height: chartHeight }: { artifacts: Artifact
     g.selectAll(".tick line").remove();
     g.selectAll("path.domain").style("stroke", "#2a2d3a");
 
-    // Stacked bars
-    for (const bin of weekBins) {
-      const x = xScale(bin.x0);
-      const barWidth = Math.max(2, xScale(bin.x1) - xScale(bin.x0) - 1);
-      const totalBarHeight = innerHeight - yScale(bin.total);
-      let yOffset = 0;
+    // Content group (clipped)
+    const content = g.append("g").attr("clip-path", "url(#clip-activity)");
 
-      for (const type of TYPE_ORDER) {
-        const count = bin.counts[type] || 0;
-        if (count === 0) continue;
-        const segmentHeight = (count / bin.total) * totalBarHeight;
+    function drawBars(xS: d3.ScaleTime<number, number>) {
+      content.selectAll("rect.bar").remove();
+      for (const bin of weekBins) {
+        const x = xS(bin.x0);
+        const barWidth = Math.max(2, xS(bin.x1) - xS(bin.x0) - 1);
+        const totalBarHeight = innerHeight - yScale(bin.total);
+        let yOffset = 0;
 
-        g.append("rect")
-          .attr("x", x)
-          .attr("y", yScale(bin.total) + yOffset)
-          .attr("width", barWidth)
-          .attr("height", segmentHeight)
-          .attr("fill", TYPE_COLORS[type] || "#8b8fa3")
-          .attr("rx", yOffset === 0 ? 1 : 0)
-          .attr("opacity", 0.85);
+        for (const type of TYPE_ORDER) {
+          const count = bin.counts[type] || 0;
+          if (count === 0) continue;
+          const segmentHeight = (count / bin.total) * totalBarHeight;
 
-        yOffset += segmentHeight;
+          content.append("rect")
+            .attr("class", "bar")
+            .attr("x", x)
+            .attr("y", yScale(bin.total) + yOffset)
+            .attr("width", barWidth)
+            .attr("height", segmentHeight)
+            .attr("fill", TYPE_COLORS[type] || "#8b8fa3")
+            .attr("rx", yOffset === 0 ? 1 : 0)
+            .attr("opacity", 0.85);
+
+          yOffset += segmentHeight;
+        }
       }
     }
+
+    drawBars(xScale);
 
     // Y label
     g.append("text")
@@ -229,24 +275,48 @@ function ActivityChart({ artifacts, height: chartHeight }: { artifacts: Artifact
     const types = TYPE_ORDER.filter((t) => weekBins.some((b) => b.counts[t]));
     types.forEach((type, i) => {
       const lg = legend.append("g").attr("transform", `translate(${i * 50}, 0)`);
-      lg.append("rect")
-        .attr("width", 8)
-        .attr("height", 8)
-        .attr("rx", 2)
-        .attr("fill", TYPE_COLORS[type] || "#8b8fa3")
-        .attr("opacity", 0.85);
-      lg.append("text")
-        .attr("x", 11)
-        .attr("y", 8)
-        .style("fill", "#8b8fa3")
-        .style("font-size", "12px")
-        .text(type);
+      lg.append("rect").attr("width", 8).attr("height", 8).attr("rx", 2)
+        .attr("fill", TYPE_COLORS[type] || "#8b8fa3").attr("opacity", 0.85);
+      lg.append("text").attr("x", 11).attr("y", 8)
+        .style("fill", "#8b8fa3").style("font-size", "12px").text(type);
     });
+
+    // Zoom behavior
+    const zoom = d3.zoom<SVGSVGElement, unknown>()
+      .scaleExtent([1, 50])
+      .translateExtent([[0, 0], [width, height]])
+      .extent([[margin.left, margin.top], [width - margin.right, height - margin.bottom]])
+      .on("zoom", (event) => {
+        const newX = event.transform.rescaleX(xScaleOrig);
+        xScale.domain(newX.domain());
+        xAxisG.call(xAxis);
+        xAxisG.selectAll("text").style("fill", "#8b8fa3").style("font-size", "13px");
+        drawBars(newX);
+        setIsZoomed(event.transform.k !== 1 || event.transform.x !== 0);
+      });
+
+    svg.call(zoom);
+    zoomRef.current = zoom;
+
   }, [weekBins, chartHeight]);
+
+  const zoomIn = useCallback(() => {
+    if (svgRef.current && zoomRef.current) {
+      d3.select(svgRef.current).transition().duration(300)
+        .call(zoomRef.current.scaleBy, 2);
+    }
+  }, []);
+  const zoomOut = useCallback(() => {
+    if (svgRef.current && zoomRef.current) {
+      d3.select(svgRef.current).transition().duration(300)
+        .call(zoomRef.current.scaleBy, 0.5);
+    }
+  }, []);
 
   return (
     <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
-      <svg ref={svgRef} />
+      <ZoomControls isZoomed={isZoomed} onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={resetZoom} />
+      <svg ref={svgRef} style={{ cursor: "grab" }} />
     </div>
   );
 }
@@ -268,6 +338,8 @@ function ClusterChart({
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown>>();
+  const [isZoomed, setIsZoomed] = useState(false);
 
   const weekBins = useMemo(() => {
     const dated = artifacts
@@ -283,12 +355,20 @@ function ClusterChart({
     return binGen(dated);
   }, [artifacts]);
 
+  const resetZoom = useCallback(() => {
+    if (svgRef.current && zoomRef.current) {
+      d3.select(svgRef.current)
+        .transition()
+        .duration(300)
+        .call(zoomRef.current.transform, d3.zoomIdentity);
+    }
+  }, []);
+
   useEffect(() => {
     if (!svgRef.current || !containerRef.current || clusters.length === 0) return;
 
     const container = containerRef.current;
     const width = container.clientWidth;
-    // Height scales with number of clusters: 20px per cluster + margins
     const minHeight = chartHeight || 160;
     const clusterCount = clusters.length;
     const neededHeight = Math.max(minHeight, clusterCount * 20 + 80);
@@ -300,6 +380,10 @@ function ClusterChart({
     const svg = d3.select(svgRef.current);
     svg.selectAll("*").remove();
     svg.attr("width", width).attr("height", height);
+
+    // Clip path
+    svg.append("defs").append("clipPath").attr("id", "clip-clusters")
+      .append("rect").attr("width", innerWidth).attr("height", innerHeight);
 
     const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
 
@@ -323,44 +407,27 @@ function ClusterChart({
       .domain([new Date(timeExtent[0].getTime() - padding), new Date(timeExtent[1].getTime() + padding)])
       .range([0, innerWidth]);
 
+    const xScaleOrig = xScale.copy();
+
     // X axis
-    g.append("g")
-      .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(xScale).ticks(6).tickFormat(d3.timeFormat("%b %Y") as any))
-      .selectAll("text")
-      .style("fill", "#8b8fa3")
-      .style("font-size", "13px");
+    const xAxisG = g.append("g")
+      .attr("transform", `translate(0,${innerHeight})`);
+    const xAxis = d3.axisBottom(xScale).ticks(6).tickFormat(d3.timeFormat("%b %Y") as any);
+    xAxisG.call(xAxis).selectAll("text").style("fill", "#8b8fa3").style("font-size", "13px");
 
     g.selectAll(".tick line").remove();
     g.selectAll("path.domain").style("stroke", "#2a2d3a");
 
-    // Background activity bars (subtle)
-    if (weekBins.length > 0) {
-      const maxCount = d3.max(weekBins, (d) => d.length) || 1;
-      const yScale = d3.scaleLog().domain([0.5, maxCount * 1.2]).range([0, innerHeight * 0.35]).clamp(true);
+    // Content group (clipped)
+    const content = g.append("g").attr("clip-path", "url(#clip-clusters)");
 
-      g.selectAll("rect.bg-activity")
-        .data(weekBins)
-        .enter()
-        .append("rect")
-        .attr("class", "bg-activity")
-        .attr("x", (d) => xScale(d.x0!))
-        .attr("y", (d) => (d.length > 0 ? innerHeight - yScale(d.length) : innerHeight))
-        .attr("width", (d) => Math.max(2, xScale(d.x1!) - xScale(d.x0!) - 1))
-        .attr("height", (d) => (d.length > 0 ? yScale(d.length) : 0))
-        .attr("fill", "#39ff14")
-        .attr("rx", 1)
-        .attr("opacity", 0.15);
-    }
-
-    // Cluster bands — one row per cluster
+    // Sorted clusters
     const sorted = [...clusters].sort(
       (a, b) => new Date(a.time_start!).getTime() - new Date(b.time_start!).getTime(),
     );
 
     const gap = 3;
     const bandHeight = 16;
-    const bandsStartY = 0;
 
     // Tooltip
     const tooltip = d3
@@ -380,48 +447,75 @@ function ClusterChart({
       .style("opacity", 0)
       .style("z-index", 10);
 
+    function drawContent(xS: d3.ScaleTime<number, number>) {
+      content.selectAll("*").remove();
+
+      // Background activity bars
+      if (weekBins.length > 0) {
+        const maxCount = d3.max(weekBins, (d) => d.length) || 1;
+        const yScale = d3.scaleLog().domain([0.5, maxCount * 1.2]).range([0, innerHeight * 0.35]).clamp(true);
+
+        for (const bin of weekBins) {
+          if (bin.length === 0) continue;
+          content.append("rect")
+            .attr("x", xS(bin.x0!))
+            .attr("y", innerHeight - yScale(bin.length))
+            .attr("width", Math.max(2, xS(bin.x1!) - xS(bin.x0!) - 1))
+            .attr("height", yScale(bin.length))
+            .attr("fill", "#39ff14")
+            .attr("rx", 1)
+            .attr("opacity", 0.15);
+        }
+      }
+
+      // Cluster bands
+      for (let idx = 0; idx < sorted.length; idx++) {
+        const c = sorted[idx];
+        const x = xS(new Date(c.time_start!));
+        const w = Math.max(6, xS(new Date(c.time_end!)) - x);
+        const y = idx * (bandHeight + gap);
+
+        const rect = content.append("rect")
+          .attr("x", x)
+          .attr("y", y)
+          .attr("width", w)
+          .attr("height", bandHeight)
+          .attr("rx", 4)
+          .attr("fill", COLORS[idx % COLORS.length])
+          .attr("opacity", c.id === selectedClusterId ? 1 : 0.7)
+          .attr("stroke", c.id === selectedClusterId ? "white" : "none")
+          .attr("stroke-width", 2)
+          .style("cursor", "pointer")
+          .datum(c);
+
+        rect.on("click", (_, d) => onClusterClick(d.id))
+          .on("mouseover", function () { d3.select(this).attr("opacity", 1); })
+          .on("mouseout", function (_, d) {
+            d3.select(this).attr("opacity", d.id === selectedClusterId ? 1 : 0.7);
+          })
+          .on("mousemove", function (event, d) {
+            tooltip
+              .style("opacity", 1)
+              .style("left", event.offsetX + 10 + "px")
+              .style("top", event.offsetY - 10 + "px")
+              .html(
+                `<strong>${d.label || "Cluster"}</strong><br/>` +
+                  `${d.artifact_count} artifacts<br/>` +
+                  `<span style="color:#8b8fa3">${d.takeaway ? d.takeaway.slice(0, 100) + "..." : ""}</span>`,
+              );
+          })
+          .on("mouseleave", function () {
+            tooltip.style("opacity", 0);
+          });
+      }
+    }
+
+    drawContent(xScale);
+
+    // Y-axis labels (outside clip, so they don't move with zoom)
     for (let idx = 0; idx < sorted.length; idx++) {
       const c = sorted[idx];
-      const x = xScale(new Date(c.time_start!));
-      const w = Math.max(6, xScale(new Date(c.time_end!)) - x);
-      const y = bandsStartY + idx * (bandHeight + gap);
-      const colorIdx = idx;
-
-      const rect = g.append("rect")
-        .attr("class", "cluster")
-        .attr("x", x)
-        .attr("y", y)
-        .attr("width", w)
-        .attr("height", bandHeight)
-        .attr("rx", 4)
-        .attr("fill", COLORS[colorIdx % COLORS.length])
-        .attr("opacity", c.id === selectedClusterId ? 1 : 0.7)
-        .attr("stroke", c.id === selectedClusterId ? "white" : "none")
-        .attr("stroke-width", 2)
-        .style("cursor", "pointer")
-        .datum(c);
-
-      rect.on("click", (_, d) => onClusterClick(d.id))
-        .on("mouseover", function () { d3.select(this).attr("opacity", 1); })
-        .on("mouseout", function (_, d) {
-          d3.select(this).attr("opacity", d.id === selectedClusterId ? 1 : 0.7);
-        })
-        .on("mousemove", function (event, d) {
-          tooltip
-            .style("opacity", 1)
-            .style("left", event.offsetX + 10 + "px")
-            .style("top", event.offsetY - 10 + "px")
-            .html(
-              `<strong>${d.label || "Cluster"}</strong><br/>` +
-                `${d.artifact_count} artifacts<br/>` +
-                `<span style="color:#8b8fa3">${d.takeaway ? d.takeaway.slice(0, 100) + "..." : ""}</span>`,
-            );
-        })
-        .on("mouseleave", function () {
-          tooltip.style("opacity", 0);
-        });
-
-      // Y-axis label for this cluster
+      const y = idx * (bandHeight + gap);
       g.append("text")
         .attr("x", -8)
         .attr("y", y + bandHeight / 2)
@@ -433,11 +527,43 @@ function ClusterChart({
         .text((c.label || "Cluster").slice(0, 20))
         .on("click", () => onClusterClick(c.id));
     }
+
+    // Zoom behavior — horizontal only
+    const zoom = d3.zoom<SVGSVGElement, unknown>()
+      .scaleExtent([1, 50])
+      .translateExtent([[0, 0], [width, height]])
+      .extent([[margin.left, margin.top], [width - margin.right, height - margin.bottom]])
+      .on("zoom", (event) => {
+        const newX = event.transform.rescaleX(xScaleOrig);
+        xScale.domain(newX.domain());
+        xAxisG.call(xAxis);
+        xAxisG.selectAll("text").style("fill", "#8b8fa3").style("font-size", "13px");
+        drawContent(newX);
+        setIsZoomed(event.transform.k !== 1 || event.transform.x !== 0);
+      });
+
+    svg.call(zoom);
+    zoomRef.current = zoom;
+
   }, [clusters, weekBins, selectedClusterId, onClusterClick, chartHeight]);
+
+  const zoomIn = useCallback(() => {
+    if (svgRef.current && zoomRef.current) {
+      d3.select(svgRef.current).transition().duration(300)
+        .call(zoomRef.current.scaleBy, 2);
+    }
+  }, []);
+  const zoomOut = useCallback(() => {
+    if (svgRef.current && zoomRef.current) {
+      d3.select(svgRef.current).transition().duration(300)
+        .call(zoomRef.current.scaleBy, 0.5);
+    }
+  }, []);
 
   return (
     <div ref={containerRef} style={{ position: "relative", width: "100%", height: "100%", overflow: "auto" }}>
-      <svg ref={svgRef} />
+      <ZoomControls isZoomed={isZoomed} onZoomIn={zoomIn} onZoomOut={zoomOut} onReset={resetZoom} />
+      <svg ref={svgRef} style={{ cursor: "grab" }} />
     </div>
   );
 }
